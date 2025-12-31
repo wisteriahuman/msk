@@ -1,0 +1,114 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/spf13/cobra"
+	grpcAdapter "github.com/wisteriahuman/msk/internal/adapter/grpc"
+	"github.com/wisteriahuman/msk/internal/config"
+	"github.com/wisteriahuman/msk/internal/domain/entity"
+	"github.com/wisteriahuman/msk/internal/usecase"
+)
+
+var workerAddress string
+
+var runCmd = &cobra.Command{
+	Use:   "run [command]",
+	Short: "コマンドをWorkerで実行",
+	Args:  cobra.MinimumNArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return runCommand(args[0])
+	},
+}
+
+func init() {
+	runCmd.Flags().StringVarP(&workerAddress, "worker", "w", "", "Worker アドレス（指定しない場合は全Worker）")
+	rootCmd.AddCommand(runCmd)
+}
+func runCommand(command string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), config.DefaultExecuteTimeout)
+	defer cancel()
+
+	task := entity.Task{Command: command}
+
+	if workerAddress != "" {
+		return runOnSingleWorker(ctx, task)
+	}
+
+	return runOnAllWorkers(ctx, task)
+}
+
+func runOnSingleWorker(ctx context.Context, task entity.Task) error {
+	client, err := grpcAdapter.NewWorkerClient(workerAddress)
+	if err != nil {
+		return fmt.Errorf("failed to connect: %w", err)
+	}
+	defer client.Close()
+
+	result, err := client.Execute(ctx, task)
+	if err != nil {
+		return fmt.Errorf("failed to execute: %w", err)
+	}
+
+	printResult(result)
+	return nil
+}
+
+func runOnAllWorkers(ctx context.Context, task entity.Task) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("failed to load config: %w", err)
+	}
+
+	workerConfigs := cfg.GetWorkers()
+	if len(workerConfigs) == 0 {
+		return fmt.Errorf("no workers configured. Add workers to config file")
+	}
+
+	workers := make([]entity.Worker, len(workerConfigs))
+	for i, wc := range workerConfigs {
+		workers[i] = entity.Worker{Host: wc.Host, Port: wc.Port}
+	}
+
+	fmt.Fprintf(os.Stderr, "Executing on %d worker(s)...\n", len(workers))
+
+	coordinator := usecase.NewCoordinator()
+	results := coordinator.ExecuteOnAll(ctx, workers, task)
+
+	var succeeded, failed int
+	var maxExitCode int
+
+	for _, r := range results {
+		fmt.Printf("\n=== %s ===\n", r.Worker.Address())
+		if r.Err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", r.Err)
+			failed++
+			continue
+		}
+		printResult(r.Result)
+		succeeded++
+		if r.Result.ExitCode > maxExitCode {
+			maxExitCode = r.Result.ExitCode
+		}
+	}
+
+	fmt.Fprintf(os.Stderr, "\n--- Summary ---\n")
+	fmt.Fprintf(os.Stderr, "Total: %d, Succeeded: %d, Failed: %d\n", len(workers), succeeded, failed)
+
+	if failed > 0 || maxExitCode != 0 {
+		os.Exit(1)
+	}
+	return nil
+}
+
+func printResult(result *entity.TaskResult) {
+	if result.Stdout != "" {
+		fmt.Print(result.Stdout)
+	}
+	if result.Stderr != "" {
+		fmt.Fprint(os.Stderr, result.Stderr)
+	}
+	fmt.Fprintf(os.Stderr, "[Duration: %s, ExitCode: %d]\n", result.Duration, result.ExitCode)
+}

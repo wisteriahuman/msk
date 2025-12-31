@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package msk;
+
+option go_package = "github.com/wisteriahuman/msk/internal/adapter/grpc/pb";
+
+service Worker {
+  rpc Ping(PingRequest) returns (PingResponse);
+
+  rpc Execute(ExecuteRequest) returns (ExecuteResponse);
+
+  rpc TransferFile(stream FileChunk) returns (TransferResponse);
+
+  rpc CheckFileHash(CheckHashRequest) returns (CheckHashResponse);
+}
+
+message PingRequest {}
+
+message PingResponse {
+  string hostname = 1;
+  string version = 2;
+}
+
+message ExecuteRequest {
+  string command = 1;
+  string working_dir = 2;
+}
+
+message ExecuteResponse {
+  int32 exit_code = 1;
+  string stdout = 2;
+  string stderr = 3;
+  int64 duration_ms = 4;
+}
+
+message FileChunk {
+  string filename = 1;
+  bytes content = 2;
+  bool is_last = 3;
+}
+
+message TransferResponse {
+  bool success = 1;
+  string error = 2;
+}
+
+message CheckHashRequest {
+  string filename = 1;
+  string hash = 2;
+}
+
+message CheckHashResponse {
+  bool exists = 1;
+}
