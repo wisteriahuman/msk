@@ -54,17 +54,17 @@ changelog:
       - "^docs:"
       - "^test:"
 
-brew:
-  repository:
-    owner: wisteriahuman
-    name: homebrew-tap
-    token: "{{ .Env.TAP_GITHUB_TOKEN }}"
-  homepage: https://github.com/wisteriahuman/msk
-  description: Command your machines as one unified network
-  license: MIT
-  commit_author:
-    name: goreleaserbot
-    email: bot@goreleaser.com
+brews:
+  - repository:
+      owner: wisteriahuman
+      name: homebrew-tap
+      token: "{{ .Env.TAP_GITHUB_TOKEN }}"
+    homepage: https://github.com/wisteriahuman/msk
+    description: Command your machines as one unified network
+    license: MIT
+    commit_author:
+      name: goreleaserbot
+      email: bot@goreleaser.com
 
 release:
   footer: >-
