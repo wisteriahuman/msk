@@ -50,3 +50,35 @@ func (c *Coordinator) executeOnWorker(ctx context.Context, worker entity.Worker,
 
 	return ExecuteResult{Worker: worker, Result: result}
 }
+
+type DistributedResult struct {
+	Worker entity.Worker
+	Task   entity.Task
+	Result *entity.TaskResult
+	Err    error
+}
+
+func (c *Coordinator) ExecuteDistributed(ctx context.Context, assignments []struct {
+	Worker entity.Worker
+	Task   entity.Task
+}) []DistributedResult {
+	results := make([]DistributedResult, len(assignments))
+	var wg sync.WaitGroup
+
+	for i, a := range assignments {
+		wg.Add(1)
+		go func(idx int, worker entity.Worker, task entity.Task) {
+			defer wg.Done()
+			r := c.executeOnWorker(ctx, worker, task)
+			results[idx] = DistributedResult{
+				Worker: worker,
+				Task:   task,
+				Result: r.Result,
+				Err:    r.Err,
+			}
+		}(i, a.Worker, a.Task)
+	}
+
+	wg.Wait()
+	return results
+}

@@ -69,8 +69,22 @@ msk daemon start -d /var/msk  # 作業ディレクトリを指定
 ### run
 
 ```bash
-msk run "command"             # 全 Worker で実行
-msk run -w host:port "cmd"    # 特定の Worker で実行
+msk run "command"                              # 全 Worker で同じコマンドを実行
+msk run -w host:port "cmd"                     # 特定の Worker で実行
+echo -e "a\nb\nc" | msk run --split "echo {}"  # 入力を分割して各 Worker に分配
+```
+
+`--split` オプションを使うと、stdin から入力を受け取り、各行を `{}` に置換して各 Worker に分配する。
+
+```bash
+# Go テストをパッケージ単位で分散
+go list ./... | msk run --split "go test {}"
+
+# 画像を並列リサイズ
+find . -name "*.jpg" | msk run --split "convert {} -resize 50% out/{}"
+
+# 複数URLを並列ダウンロード
+cat urls.txt | msk run --split "curl -O {}"
 ```
 
 ### workers
